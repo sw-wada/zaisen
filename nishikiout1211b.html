@@ -630,8 +630,8 @@
 
     let currentMode = null; // 'nishiki', 'onoeout', 'onoereturn'
     let pendingLotData = null;
-    document.getElementById('weightInputArea').style.display = 'none';
-    document.getElementById('manualWeightInput').value = '';
+    //document.getElementById('weightInputArea').style.display = 'none';
+    //document.getElementById('manualWeightInput').value = '';
 
     const qrInput = document.getElementById('qrInput');
     const listContainer = document.getElementById('listContainer');
@@ -809,6 +809,10 @@
 
 
     function registerManualWeight() {
+
+    console.log("登録");
+    console.log(currentMode);
+    console.log(pendingLotData);
 
     if (!currentMode) return;
 
