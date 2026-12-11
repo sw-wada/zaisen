@@ -748,18 +748,17 @@
     const modeObj = modes[currentMode];
     msg.textContent = '';
 
-    // -------------------------
-    // 重量QR読込待ち
-    // -------------------------
-    if (pendingLotData &&
+    // 重量入力待ち
+    if (
+        pendingLotData &&
         modeObj.requireWeightScan &&
-        pendingLotData.mode === currentMode) {
+        pendingLotData.mode === currentMode
+    ) {
 
         const weight = text.trim();
 
         if (!/^[0-9.]+$/.test(weight)) {
-            msg.textContent =
-                `重量QRエラー: ${weight}`;
+            msg.textContent = `重量QRエラー: ${weight}`;
             return false;
         }
 
@@ -771,27 +770,22 @@
             `${String(today.getDate()).padStart(2,'0')}`;
 
         const newData = {
-
             id: pendingLotData.id,
-
             lotNo: pendingLotData.lotNo,
-
             subNo: pendingLotData.subNo,
-
             weight: weight,
-
             biko1: "",
-
             biko2: "",
-
             date: dateStr
         };
 
         modeObj.keys.add(newData.id);
-
         modeObj.data.push(newData);
 
         pendingLotData = null;
+
+        document.getElementById('weightInputArea').style.display = 'none';
+        document.getElementById('manualWeightInput').value = '';
 
         renderList();
 
@@ -804,7 +798,75 @@
 
         return true;
     }
+
+    // ロットQR解析
+    let normalizedText =
+        text.replace(/\s+/g, '  ');
+
+    const parts =
+        normalizedText.split('  ');
+
+    if (parts.length !== 2) {
+
+        msg.textContent =
+            `フォーマットエラー: ${text}`;
+
+        return false;
     }
+
+    const lotNo = parts[0].trim();
+
+    const parsedSubNo =
+        parseInt(parts[1].trim(), 10);
+
+    if (isNaN(parsedSubNo)) {
+
+        msg.textContent = '子番エラー';
+
+        return false;
+    }
+
+    const subNo = String(parsedSubNo);
+
+    const uniqueKey =
+        `${lotNo}-${subNo}`;
+
+    if (modeObj.keys.has(uniqueKey)) {
+
+        msg.textContent =
+            `重複エラー: ${lotNo}-${subNo}`;
+
+        if (navigator.vibrate) {
+            navigator.vibrate([100,50,100]);
+        }
+
+        return false;
+    }
+
+    pendingLotData = {
+        mode: currentMode,
+        id: uniqueKey,
+        lotNo: lotNo,
+        subNo: subNo
+    };
+
+    msg.textContent =
+        `ロット:${lotNo} 子番:${subNo} → 重量QR読込または手入力`;
+
+    document.getElementById('weightInputArea').style.display = 'block';
+
+    document.getElementById('manualWeightInput').value = '';
+
+    setTimeout(() => {
+        document.getElementById('manualWeightInput').focus();
+    }, 100);
+
+    if (navigator.vibrate) {
+        navigator.vibrate(50);
+    }
+
+    return true;
+}
 
 
 
