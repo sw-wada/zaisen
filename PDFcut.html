@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>PDF範囲指定画像変換</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background: #f2f5f9;
+    margin: 0;
+    padding: 20px;
+}
+
+.container {
+    max-width: 1100px;
+    margin: auto;
+    background: white;
+    padding: 20px;
+    border-radius: 10px;
+    box-shadow: 0 2px 10px #0002;
+}
+
+h2 {
+    color: #1769aa;
+}
+
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+button {
+    padding: 10px 18px;
+    background: #1976d2;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 15px;
+}
+
+button:hover {
+    opacity: 0.85;
+}
+
+button:disabled {
+    background: #aaa;
+    cursor: not-allowed;
+}
+
+button.active {
+    outline: 3px solid #333;
+    outline-offset: 2px;
+}
+
+#startButton {
+    background: #159447;
+}
+
+#endButton {
+    background: #d93025;
+}
+
+#resetButton {
+    background: #777;
+}
+
+#saveButton {
+    background: #1769aa;
+}
+
+select, input {
+    padding: 8px;
+    font-size: 15px;
+}
+
+#pdfViewer {
+    height: 650px;
+    overflow: auto;
+    border: 2px solid #ccc;
+    background: #ddd;
+    margin-top: 15px;
+}
+
+#pdfPages {
+    position: relative;
+    width: fit-content;
+    margin: auto;
+    cursor: crosshair;
+}
+
+.pdfPage {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+#startLine,
+#endLine {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 3px;
+    display: none;
+    pointer-events: none;
+    z-index: 10;
+}
+
+#startLine {
+    background: #00a651;
+}
+
+#endLine {
+    background: red;
+}
+
+#startLine::after {
+    content: "開始位置";
+    position: absolute;
+    right: 0;
+    bottom: 3px;
+    background: #00a651;
+    color: white;
+    padding: 4px 8px;
+    font-size: 13px;
+}
+
+#endLine::after {
+    content: "終了位置";
+    position: absolute;
+    right: 0;
+    top: 3px;
+    background: red;
+    color: white;
+    padding: 4px 8px;
+    font-size: 13px;
+}
+
+#selectedArea {
+    position: absolute;
+    left: 0;
+    right: 0;
+    background: rgba(0, 150, 255, 0.15);
+    pointer-events: none;
+    display: none;
+    z-index: 5;
+}
+
+#status {
+    margin-top: 10px;
+    color: #1769aa;
+    font-weight: bold;
+}
+
+.info {
+    background: #e8f3ff;
+    padding: 12px;
+    border-radius: 5px;
+    margin-bottom: 15px;
+    line-height: 1.8;
+}
+
+.positionInfo {
+    background: #f5f5f5;
+    padding: 12px;
+    border-radius: 5px;
+    margin-top: 10px;
+    line-height: 1.8;
+}
+
+.startText {
+    color: #008a3c;
+    font-weight: bold;
+}
+
+.endText {
+    color: #d93025;
+    font-weight: bold;
+}
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>PDF → JPG / PNG 範囲指定画像変換</h2>
+
+<div class="info">
+    ① PDFを読み込む<br>
+    ② 開始位置を指定してPDF上をクリック<br>
+    ③ 終了位置を指定してPDF上をクリック<br>
+    ④ JPGまたはPNGを選択して画像保存
+</div>
+
+<div class="controls">
+
+<label>
+PDFファイル
+<input
+    type="file"
+    id="pdfFile"
+    accept=".pdf,application/pdf"
+>
+</label>
+
+<label>
+保存形式
+<select id="imageFormat">
+    <option value="image/jpeg">JPG</option>
+    <option value="image/png">PNG</option>
+</select>
+</label>
+
+<label>
+画質
+<select id="imageQuality">
+    <option value="1">標準</option>
+    <option value="1.5" selected>高画質</option>
+    <option value="2">最高画質</option>
+</select>
+</label>
+
+</div>
+
+<div class="controls">
+
+<button id="startButton" onclick="setMode('start')" disabled>
+🟢 開始位置を指定
+</button>
+
+<button id="endButton" onclick="setMode('end')" disabled>
+🔴 終了位置を指定
+</button>
+
+<button id="resetButton" onclick="resetSelection()" disabled>
+範囲クリア
+</button>
+
+<button id="saveButton" onclick="saveImage()" disabled>
+画像保存
+</button>
+
+</div>
+
+<div class="positionInfo">
+
+<div>
+<span class="startText">開始位置：</span>
+<span id="startInfo">未指定</span>
+</div>
+
+<div>
+<span class="endText">終了位置：</span>
+<span id="endInfo">未指定</span>
+</div>
+
+</div>
+
+<div id="status">
+PDFファイルを選択してください。
+</div>
+
+<div id="pdfViewer">
+
+<div id="pdfPages">
+
+<div id="selectedArea"></div>
+
+<div id="startLine"></div>
+
+<div id="endLine"></div>
+
+</div>
+
+</div>
+
+</div>
+
+
+<script type="module">
+
+import * as pdfjsLib from
+"https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs";
+
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+"https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
+
+
+// ========================================
+// 変数
+// ========================================
+
+let pdfDocument = null;
+
+let fileName = "PDF";
+
+let startPosition = null;
+
+let endPosition = null;
+
+let selectMode = "start";
+
+let processing = false;
+
+let pageHeights = [];
+
+const pdfFile = document.getElementById("pdfFile");
+
+const pdfPages = document.getElementById("pdfPages");
+
+const startLine = document.getElementById("startLine");
+
+const endLine = document.getElementById("endLine");
+
+const selectedArea = document.getElementById("selectedArea");
+
+const status = document.getElementById("status");
+
+const saveButton = document.getElementById("saveButton");
+
+const startButton = document.getElementById("startButton");
+
+const endButton = document.getElementById("endButton");
+
+const resetButton = document.getElementById("resetButton");
+
+
+// ========================================
+// PDF読み込み
+// ========================================
+
+pdfFile.addEventListener("change", async function () {
+
+    const file = this.files[0];
+
+    if (!file || processing) return;
+
+    processing = true;
+
+    setControlsEnabled(false);
+
+    status.textContent = "PDF読み込み中...";
+
+    fileName = file.name.replace(/\.pdf$/i, "");
+
+    resetSelection();
+
+    pdfPages.querySelectorAll("canvas").forEach(c => c.remove());
+
+    pageHeights = [];
+
+    pdfDocument = null;
+
+    try {
+
+        const arrayBuffer = await file.arrayBuffer();
+
+        pdfDocument = await pdfjsLib.getDocument({
+            data: new Uint8Array(arrayBuffer)
+        }).promise;
+
+        await displayPDF();
+
+        setControlsEnabled(true);
+
+        setMode("start");
+
+    } catch (error) {
+
+        status.textContent =
+            "PDF読み込みエラー：" + error.message;
+
+    } finally {
+
+        processing = false;
+
+    }
+
+});
+
+
+// ========================================
+// ボタン有効・無効
+// ========================================
+
+function setControlsEnabled(enabled) {
+
+    startButton.disabled = !enabled;
+
+    endButton.disabled = !enabled;
+
+    resetButton.disabled = !enabled;
+
+    saveButton.disabled = !(
+        enabled &&
+        startPosition !== null &&
+        endPosition !== null &&
+        endPosition > startPosition
+    );
+
+}
+
+
+// ========================================
+// PDF全ページ表示
+// ========================================
+
+async function displayPDF() {
+
+    pdfPages.querySelectorAll("canvas").forEach(c => c.remove());
+
+    pageHeights = [];
+
+    const totalPages = pdfDocument.numPages;
+
+    let maxWidth = 0;
+
+    for (let pageNumber = 1; pageNumber <= totalPages; pageNumber++) {
+
+        status.textContent =
+            `PDF表示中 ${pageNumber} / ${totalPages}`;
+
+        const page = await pdfDocument.getPage(pageNumber);
+
+        const viewport = page.getViewport({
+            scale: 1.25
+        });
+
+        const canvas = document.createElement("canvas");
+
+        canvas.className = "pdfPage";
+
+        canvas.width = Math.ceil(viewport.width);
+
+        canvas.height = Math.ceil(viewport.height);
+
+        const context = canvas.getContext("2d");
+
+        await page.render({
+            canvasContext: context,
+            viewport: viewport
+        }).promise;
+
+        pdfPages.appendChild(canvas);
+
+        pageHeights.push(canvas.height);
+
+        maxWidth = Math.max(maxWidth, canvas.width);
+
+    }
+
+    pdfPages.style.width = maxWidth + "px";
+
+    status.textContent =
+        `全${totalPages}ページ表示完了。開始位置を指定してください。`;
+
+}
+
+
+// ========================================
+// 選択モード
+// ========================================
+
+window.setMode = function (mode) {
+
+    if (!pdfDocument || processing) return;
+
+    selectMode = mode;
+
+    startButton.classList.remove("active");
+
+    endButton.classList.remove("active");
+
+    if (mode === "start") {
+
+        startButton.classList.add("active");
+
+        status.textContent =
+            "開始位置をPDF上でクリックしてください。";
+
+    } else {
+
+        endButton.classList.add("active");
+
+        status.textContent =
+            "終了位置をPDF上でクリックしてください。";
+
+    }
+
+};
+
+
+// ========================================
+// PDF上クリック
+// ========================================
+
+pdfPages.addEventListener("click", function (event) {
+
+    if (!pdfDocument || processing) return;
+
+    const rect = pdfPages.getBoundingClientRect();
+
+    if (rect.height <= 0) return;
+
+    const y = Math.max(
+        0,
+        Math.min(rect.height, event.clientY - rect.top)
+    );
+
+    const position = y / rect.height;
+
+    if (selectMode === "start") {
+
+        startPosition = position;
+
+        document.getElementById("startInfo").textContent =
+            getPagePosition(position);
+
+        // 開始位置を指定したら終了位置指定へ
+        setMode("end");
+
+    } else {
+
+        endPosition = position;
+
+        document.getElementById("endInfo").textContent =
+            getPagePosition(position);
+
+    }
+
+    updateSelection();
+
+});
+
+
+// ========================================
+// ページ位置表示
+// ========================================
+
+function getPagePosition(position) {
+
+    if (!pdfDocument || pageHeights.length === 0) {
+        return "未指定";
+    }
+
+    const totalHeight = pageHeights.reduce(
+        (a, b) => a + b,
+        0
+    );
+
+    const targetY = totalHeight * position;
+
+    let currentY = 0;
+
+    for (let i = 0; i < pageHeights.length; i++) {
+
+        const nextY = currentY + pageHeights[i];
+
+        if (
+            targetY <= nextY ||
+            i === pageHeights.length - 1
+        ) {
+
+            const pagePercent = Math.max(
+                0,
+                Math.min(
+                    100,
+                    ((targetY - currentY) / pageHeights[i]) * 100
+                )
+            );
+
+            return (
+                `${i + 1}ページ目 ` +
+                `${pagePercent.toFixed(1)}%`
+            );
+
+        }
+
+        currentY = nextY;
+
+    }
+
+    return "未指定";
+
+}
+
+
+// ========================================
+// 選択範囲表示
+// ========================================
+
+function updateSelection() {
+
+    if (startPosition !== null) {
+
+        startLine.style.top =
+            (startPosition * 100) + "%";
+
+        startLine.style.display = "block";
+
+    } else {
+
+        startLine.style.display = "none";
+
+    }
+
+    if (endPosition !== null) {
+
+        endLine.style.top =
+            (endPosition * 100) + "%";
+
+        endLine.style.display = "block";
+
+    } else {
+
+        endLine.style.display = "none";
+
+    }
+
+    if (
+        startPosition !== null &&
+        endPosition !== null &&
+        endPosition > startPosition
+    ) {
+
+        selectedArea.style.top =
+            (startPosition * 100) + "%";
+
+        selectedArea.style.height =
+            ((endPosition - startPosition) * 100) + "%";
+
+        selectedArea.style.display = "block";
+
+        saveButton.disabled = false;
+
+        status.textContent =
+            "範囲指定完了。画像保存できます。";
+
+    } else {
+
+        selectedArea.style.display = "none";
+
+        saveButton.disabled = true;
+
+        if (
+            startPosition !== null &&
+            endPosition !== null
+        ) {
+
+            status.textContent =
+                "終了位置は開始位置より下を指定してください。";
+
+        }
+
+    }
+
+}
+
+
+// ========================================
+// 範囲クリア
+// ========================================
+
+window.resetSelection = function () {
+
+    startPosition = null;
+
+    endPosition = null;
+
+    startLine.style.display = "none";
+
+    endLine.style.display = "none";
+
+    selectedArea.style.display = "none";
+
+    document.getElementById("startInfo").textContent =
+        "未指定";
+
+    document.getElementById("endInfo").textContent =
+        "未指定";
+
+    saveButton.disabled = true;
+
+    if (pdfDocument && !processing) {
+
+        setMode("start");
+
+    }
+
+};
+
+
+// ========================================
+// 画像保存
+// ========================================
+
+window.saveImage = async function () {
+
+    if (
+        !pdfDocument ||
+        startPosition === null ||
+        endPosition === null ||
+        endPosition <= startPosition ||
+        processing
+    ) {
+        return;
+    }
+
+    processing = true;
+
+    saveButton.disabled = true;
+
+    try {
+
+        const scale = Number(
+            document.getElementById("imageQuality").value
+        );
+
+        const format =
+            document.getElementById("imageFormat").value;
+
+        const totalPages = pdfDocument.numPages;
+
+        const pageInfo = [];
+
+        let totalHeight = 0;
+
+        let maxWidth = 0;
+
+        // 全ページのサイズを取得
+        for (let i = 1; i <= totalPages; i++) {
+
+            const page = await pdfDocument.getPage(i);
+
+            const viewport = page.getViewport({
+                scale: scale
+            });
+
+            pageInfo.push(viewport);
+
+            totalHeight += viewport.height;
+
+            maxWidth = Math.max(
+                maxWidth,
+                viewport.width
+            );
+
+        }
+
+        // 開始位置・終了位置
+        const startY = totalHeight * startPosition;
+
+        const endY = totalHeight * endPosition;
+
+        const outputHeight = Math.ceil(endY - startY);
+
+        const outputWidth = Math.ceil(maxWidth);
+
+        // Canvasサイズ制限
+        if (
+            outputHeight <= 0 ||
+            outputHeight > 32767 ||
+            outputWidth > 32767 ||
+            outputWidth * outputHeight > 100000000
+        ) {
+
+            alert(
+                "画像サイズが大きすぎます。\n" +
+                "画質を下げるか、範囲を短くしてください。"
+            );
+
+            return;
+
+        }
+
+        // 出力Canvas
+        const outputCanvas = document.createElement("canvas");
+
+        outputCanvas.width = outputWidth;
+
+        outputCanvas.height = outputHeight;
+
+        const outputContext = outputCanvas.getContext("2d");
+
+        // 白背景
+        outputContext.fillStyle = "#ffffff";
+
+        outputContext.fillRect(
+            0,
+            0,
+            outputWidth,
+            outputHeight
+        );
+
+        let currentY = 0;
+
+        // ========================================
+        // 指定範囲だけを結合
+        // ========================================
+
+        for (let i = 0; i < totalPages; i++) {
+
+            const viewport = pageInfo[i];
+
+            const pageTop = currentY;
+
+            const pageBottom = currentY + viewport.height;
+
+            currentY = pageBottom;
+
+            // 範囲外のページはスキップ
+            if (
+                pageBottom <= startY ||
+                pageTop >= endY
+            ) {
+                continue;
+            }
+
+            status.textContent =
+                `画像作成中 ${i + 1} / ${totalPages}`;
+
+            const page = await pdfDocument.getPage(i + 1);
+
+            const tempCanvas = document.createElement("canvas");
+
+            tempCanvas.width = Math.ceil(viewport.width);
+
+            tempCanvas.height = Math.ceil(viewport.height);
+
+            const tempContext = tempCanvas.getContext("2d");
+
+            await page.render({
+                canvasContext: tempContext,
+                viewport: viewport
+            }).promise;
+
+            // ページ内の切り取り開始位置
+            const sourceStartY = Math.max(
+                0,
+                startY - pageTop
+            );
+
+            // ページ内の切り取り終了位置
+            const sourceEndY = Math.min(
+                viewport.height,
+                endY - pageTop
+            );
+
+            const sourceHeight =
+                sourceEndY - sourceStartY;
+
+            // 出力画像内の貼り付け位置
+            const destinationY =
+                Math.max(pageTop, startY) - startY;
+
+            // 指定範囲のみ描画
+            outputContext.drawImage(
+                tempCanvas,
+
+                0,
+                sourceStartY,
+
+                tempCanvas.width,
+                sourceHeight,
+
+                0,
+                destinationY,
+
+                tempCanvas.width,
+                sourceHeight
+            );
+
+        }
+
+        // ========================================
+        // JPG / PNG保存
+        // ========================================
+
+        const blob = await new Promise(resolve => {
+
+            outputCanvas.toBlob(
+                resolve,
+                format,
+                0.95
+            );
+
+        });
+
+        if (!blob) {
+
+            throw new Error(
+                "画像を作成できませんでした。"
+            );
+
+        }
+
+        const extension =
+            format === "image/png" ? "png" : "jpg";
+
+        const url = URL.createObjectURL(blob);
+
+        const link = document.createElement("a");
+
+        link.href = url;
+
+        link.download =
+            fileName + "_範囲切り取り." + extension;
+
+        document.body.appendChild(link);
+
+        link.click();
+
+        link.remove();
+
+        setTimeout(() => {
+
+            URL.revokeObjectURL(url);
+
+        }, 60000);
+
+        status.textContent =
+            "指定範囲の画像を保存しました。";
+
+    } catch (error) {
+
+        console.error(error);
+
+        status.textContent =
+            "画像保存エラー：" + error.message;
+
+    } finally {
+
+        processing = false;
+
+        saveButton.disabled = !(
+            startPosition !== null &&
+            endPosition !== null &&
+            endPosition > startPosition
+        );
+
+    }
+
+};
+
+</script>
+
+</body>
+</html>
