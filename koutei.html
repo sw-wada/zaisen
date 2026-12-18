@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Excelデータ表示アプリ</title>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+<style>
+body {
+  font-family: sans-serif;
+  margin: 20px;
+  background-color: #f9f9f9;
+  color: #333;
+}
+
+h1 {
+  font-size: 1.5rem;
+}
+
+.file-input-container {
+  margin-bottom: 20px;
+}
+
+.group-settings {
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  padding: 15px;
+  margin-bottom: 15px;
+}
+
+.group-settings h2 {
+  font-size: 1.1rem;
+  margin-top: 0;
+}
+
+.group-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+}
+
+.group-inputs label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.9rem;
+}
+
+input[type="text"],
+select {
+  padding: 7px;
+  border: 1px solid #aaa;
+  border-radius: 4px;
+  font-size: 0.9rem;
+}
+
+button {
+  padding: 8px 12px;
+  border: 1px solid #aaa;
+  border-radius: 5px;
+  background: #f5f5f5;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #e5e5e5;
+}
+
+.btn-primary {
+  background: #1976d2;
+  border-color: #1976d2;
+  color: white;
+}
+
+.btn-primary:hover {
+  background: #125ca5;
+}
+
+.btn-danger {
+  background: #fff0f0;
+  color: #b00020;
+  border-color: #e0aaaa;
+}
+
+.group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.group-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  border: 1px solid #ddd;
+  background: #fafafa;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.group-item-buttons {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.table-container {
+  max-width: 100%;
+  max-height: 80vh;
+  overflow: auto;
+  border: 1px solid #ccc;
+  background-color: #fff;
+}
+
+table {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  font-size: 0.9rem;
+}
+
+th, td {
+  border: 1px solid #ddd;
+  padding: 6px 10px;
+  white-space: nowrap;
+  text-align: left;
+}
+
+th {
+  background-color: #f2f2f2;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+tr:nth-child(even) {
+  background-color: #fafafa;
+}
+
+.group-header {
+  background: #dcecff;
+  text-align: center;
+  border: 1px solid #a5c5e8;
+  padding: 5px;
+}
+
+.group-toggle {
+  padding: 2px 8px;
+  font-weight: bold;
+  background: white;
+  border: 1px solid #888;
+  margin-right: 5px;
+}
+
+.group-column {
+  background-color: #eaf4ff;
+}
+
+.hidden-column {
+  display: none !important;
+}
+
+.info {
+  margin: 10px 0;
+  font-size: 0.85rem;
+  color: #666;
+}
+
+.error {
+  color: #b00020;
+}
+
+#groupHeaderRow th {
+  top: 0;
+  z-index: 3;
+}
+
+#tableHeader th {
+  top: 35px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Excelデータインポート＆表示（A列～BK列）</h1>
+
+<div class="file-input-container">
+  <input type="file" id="excelFile" accept=".xlsx,.xls">
+</div>
+
+<div class="group-settings">
+
+  <h2>列のグループ化設定</h2>
+
+  <div class="group-inputs">
+
+    <label>
+      グループ名
+      <input type="text" id="groupName"
+             placeholder="例：製品情報">
+    </label>
+
+    <label>
+      開始列
+      <select id="groupStart"></select>
+    </label>
+
+    <label>
+      終了列
+      <select id="groupEnd"></select>
+    </label>
+
+    <button type="button"
+            class="btn-primary"
+            id="saveGroupBtn">
+      ＋ グループ追加
+    </button>
+
+    <button type="button"
+            id="cancelEditBtn"
+            hidden>
+      編集キャンセル
+    </button>
+
+  </div>
+
+  <div class="group-actions">
+
+    <button type="button" id="expandAllBtn">
+      ＋ すべて展開
+    </button>
+
+    <button type="button" id="collapseAllBtn">
+      － すべて折りたたむ
+    </button>
+
+  </div>
+
+  <div id="groupList" class="group-list"></div>
+
+  <div class="info">
+    ※グループを折りたたむと、開始列だけを残して
+    対象列を非表示にします。<br>
+    ※グループ設定はブラウザーに自動保存されます。
+  </div>
+
+</div>
+
+<div class="info" id="statusInfo"></div>
+
+<div class="table-container">
+  <table id="dataTable">
+    <thead>
+      <tr id="groupHeaderRow"></tr>
+      <tr id="tableHeader"></tr>
+    </thead>
+    <tbody id="tableBody"></tbody>
+  </table>
+</div>
+
+<script>
+
+// ========================================
+// 基本設定
+// ========================================
+
+// A列～BK列は63列
+const MAX_COLS = 63;
+
+const STORAGE_KEY = "excelColumnGroups_v1";
+
+let excelData = [];
+let columnGroups = [];
+let editingGroupId = null;
+
+
+// ========================================
+// 列名生成
+// ========================================
+
+function generateColumnLetters(limit) {
+
+  const cols = [];
+
+  for (let i = 0; i < limit; i++) {
+
+    let name = "";
+    let num = i;
+
+    while (num >= 0) {
+
+      name =
+        String.fromCharCode((num % 26) + 65)
+        + name;
+
+      num = Math.floor(num / 26) - 1;
+    }
+
+    cols.push(name);
+  }
+
+  return cols;
+}
+
+const colList = generateColumnLetters(MAX_COLS);
+
+
+// ========================================
+// 初期化
+// ========================================
+
+function initializeApp() {
+
+  const startSelect =
+    document.getElementById("groupStart");
+
+  const endSelect =
+    document.getElementById("groupEnd");
+
+  colList.forEach(col => {
+
+    startSelect.add(new Option(col, col));
+    endSelect.add(new Option(col, col));
+
+  });
+
+  startSelect.value = "B";
+  endSelect.value = "F";
+
+  loadGroupSettings();
+
+  renderGroupList();
+  renderTable(excelData);
+
+  document.getElementById("excelFile")
+    .addEventListener("change", handleFile);
+
+  document.getElementById("saveGroupBtn")
+    .addEventListener("click", saveGroup);
+
+  document.getElementById("cancelEditBtn")
+    .addEventListener("click", resetGroupForm);
+
+  document.getElementById("expandAllBtn")
+    .addEventListener("click", () => setAllGroups(true));
+
+  document.getElementById("collapseAllBtn")
+    .addEventListener("click", () => setAllGroups(false));
+
+}
+
+
+// ========================================
+// グループ設定保存
+// ========================================
+
+function saveGroupSettings() {
+
+  try {
+
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(columnGroups)
+    );
+
+  } catch (error) {
+
+    console.error("グループ設定保存エラー", error);
+
+  }
+}
+
+
+// ========================================
+// グループ設定読み込み
+// ========================================
+
+function loadGroupSettings() {
+
+  try {
+
+    const saved =
+      localStorage.getItem(STORAGE_KEY);
+
+    if (!saved) return;
+
+    const parsed = JSON.parse(saved);
+
+    if (!Array.isArray(parsed)) return;
+
+    const validGroups = [];
+
+    parsed.forEach(g => {
+
+      if (!g || typeof g !== "object") return;
+
+      const start = Number(g.start);
+      const end = Number(g.end);
+
+      if (
+        !Number.isInteger(start) ||
+        !Number.isInteger(end) ||
+        start < 0 ||
+        end >= MAX_COLS ||
+        start >= end
+      ) {
+        return;
+      }
+
+      const overlap = validGroups.some(existing =>
+        start <= existing.end &&
+        end >= existing.start
+      );
+
+      if (overlap) return;
+
+      validGroups.push({
+        id: String(g.id || createGroupId()),
+        name: String(g.name || "グループ"),
+        start,
+        end,
+        expanded: g.expanded !== false
+      });
+
+    });
+
+    columnGroups = validGroups;
+
+  } catch (error) {
+
+    console.error("グループ設定読み込みエラー", error);
+
+  }
+}
+
+
+// ========================================
+// ID生成
+// ========================================
+
+function createGroupId() {
+
+  return (
+    Date.now().toString(36) +
+    Math.random().toString(36).slice(2)
+  );
+}
+
+
+// ========================================
+// グループ追加・更新
+// ========================================
+
+function saveGroup() {
+
+  const name =
+    document.getElementById("groupName")
+      .value.trim();
+
+  const startName =
+    document.getElementById("groupStart").value;
+
+  const endName =
+    document.getElementById("groupEnd").value;
+
+  const start = colList.indexOf(startName);
+  const end = colList.indexOf(endName);
+
+  if (!name) {
+
+    alert("グループ名を入力してください。");
+    return;
+  }
+
+  if (start >= end) {
+
+    alert(
+      "終了列は開始列より後の列を指定してください。"
+    );
+
+    return;
+  }
+
+  // 他グループとの重複確認
+  const overlap = columnGroups.some(g => {
+
+    if (g.id === editingGroupId) return false;
+
+    return start <= g.end && end >= g.start;
+
+  });
+
+  if (overlap) {
+
+    alert(
+      "指定した列は、ほかのグループと重複しています。"
+    );
+
+    return;
+  }
+
+  if (editingGroupId) {
+
+    const group = columnGroups.find(
+      g => g.id === editingGroupId
+    );
+
+    if (group) {
+
+      group.name = name;
+      group.start = start;
+      group.end = end;
+
+    }
+
+  } else {
+
+    columnGroups.push({
+
+      id: createGroupId(),
+      name,
+      start,
+      end,
+      expanded: true
+
+    });
+
+  }
+
+  columnGroups.sort((a, b) => a.start - b.start);
+
+  saveGroupSettings();
+
+  resetGroupForm();
+
+  renderGroupList();
+  renderTable(excelData);
+
+}
+
+
+// ========================================
+// 入力欄初期化
+// ========================================
+
+function resetGroupForm() {
+
+  editingGroupId = null;
+
+  document.getElementById("groupName").value = "";
+
+  document.getElementById("groupStart").value = "B";
+
+  document.getElementById("groupEnd").value = "F";
+
+  document.getElementById("saveGroupBtn")
+    .textContent = "＋ グループ追加";
+
+  document.getElementById("cancelEditBtn")
+    .hidden = true;
+
+}
+
+
+// ========================================
+// グループ編集
+// ========================================
+
+function editGroup(id) {
+
+  const group = columnGroups.find(g => g.id === id);
+
+  if (!group) return;
+
+  editingGroupId = id;
+
+  document.getElementById("groupName").value =
+    group.name;
+
+  document.getElementById("groupStart").value =
+    colList[group.start];
+
+  document.getElementById("groupEnd").value =
+    colList[group.end];
+
+  document.getElementById("saveGroupBtn")
+    .textContent = "変更を保存";
+
+  document.getElementById("cancelEditBtn")
+    .hidden = false;
+
+}
+
+
+// ========================================
+// グループ削除
+// ========================================
+
+function deleteGroup(id) {
+
+  const group = columnGroups.find(g => g.id === id);
+
+  if (!group) return;
+
+  if (!confirm(
+    `「${group.name}」を削除しますか？`
+  )) {
+    return;
+  }
+
+  columnGroups =
+    columnGroups.filter(g => g.id !== id);
+
+  if (editingGroupId === id) {
+    resetGroupForm();
+  }
+
+  saveGroupSettings();
+
+  renderGroupList();
+  renderTable(excelData);
+
+}
+
+
+// ========================================
+// グループ展開・折りたたみ
+// ========================================
+
+function toggleGroup(id) {
+
+  const group = columnGroups.find(g => g.id === id);
+
+  if (!group) return;
+
+  group.expanded = !group.expanded;
+
+  saveGroupSettings();
+
+  renderGroupList();
+  renderTable(excelData);
+
+}
+
+
+// ========================================
+// 全グループ一括操作
+// ========================================
+
+function setAllGroups(expanded) {
+
+  columnGroups.forEach(g => {
+
+    g.expanded = expanded;
+
+  });
+
+  saveGroupSettings();
+
+  renderGroupList();
+  renderTable(excelData);
+
+}
+
+
+// ========================================
+// グループ一覧表示
+// ========================================
+
+function renderGroupList() {
+
+  const container =
+    document.getElementById("groupList");
+
+  container.innerHTML = "";
+
+  if (columnGroups.length === 0) {
+
+    const info = document.createElement("div");
+
+    info.className = "info";
+
+    info.textContent =
+      "グループはまだ登録されていません。";
+
+    container.appendChild(info);
+
+    return;
+  }
+
+  columnGroups.forEach(group => {
+
+    const item = document.createElement("div");
+
+    item.className = "group-item";
+
+    const label = document.createElement("span");
+
+    label.textContent =
+      `${group.name}（${colList[group.start]}～${colList[group.end]}）`;
+
+    const buttons = document.createElement("div");
+
+    buttons.className = "group-item-buttons";
+
+    const toggleBtn = document.createElement("button");
+
+    toggleBtn.type = "button";
+
+    toggleBtn.textContent =
+      group.expanded
+        ? "－ 折りたたむ"
+        : "＋ 展開";
+
+    toggleBtn.addEventListener("click", () => {
+      toggleGroup(group.id);
+    });
+
+    const editBtn = document.createElement("button");
+
+    editBtn.type = "button";
+    editBtn.textContent = "編集";
+
+    editBtn.addEventListener("click", () => {
+      editGroup(group.id);
+    });
+
+    const deleteBtn = document.createElement("button");
+
+    deleteBtn.type = "button";
+    deleteBtn.className = "btn-danger";
+    deleteBtn.textContent = "削除";
+
+    deleteBtn.addEventListener("click", () => {
+      deleteGroup(group.id);
+    });
+
+    buttons.appendChild(toggleBtn);
+    buttons.appendChild(editBtn);
+    buttons.appendChild(deleteBtn);
+
+    item.appendChild(label);
+    item.appendChild(buttons);
+
+    container.appendChild(item);
+
+  });
+
+}
+
+
+// ========================================
+// 非表示列判定
+// ========================================
+
+function isColumnHidden(colIndex) {
+
+  return columnGroups.some(group => {
+
+    return (
+      !group.expanded &&
+      colIndex > group.start &&
+      colIndex <= group.end
+    );
+
+  });
+
+}
+
+
+// ========================================
+// グループヘッダー表示
+// ========================================
+
+function renderGroupHeader() {
+
+  const headerRow =
+    document.getElementById("groupHeaderRow");
+
+  headerRow.innerHTML = "";
+
+  let colIndex = 0;
+
+  while (colIndex < MAX_COLS) {
+
+    const group = columnGroups.find(g =>
+      g.start === colIndex
+    );
+
+    if (group) {
+
+      const th = document.createElement("th");
+
+      th.className = "group-header";
+
+      th.colSpan = group.expanded
+        ? group.end - group.start + 1
+        : 1;
+
+      const button = document.createElement("button");
+
+      button.type = "button";
+      button.className = "group-toggle";
+
+      button.textContent =
+        group.expanded ? "－" : "＋";
+
+      button.title =
+        group.expanded ? "折りたたむ" : "展開";
+
+      button.addEventListener("click", () => {
+        toggleGroup(group.id);
+      });
+
+      const name = document.createElement("span");
+
+      name.textContent = group.name;
+
+      th.appendChild(button);
+      th.appendChild(name);
+
+      headerRow.appendChild(th);
+
+      colIndex = group.end + 1;
+
+    } else {
+
+      const th = document.createElement("th");
+
+      th.textContent = "";
+
+      headerRow.appendChild(th);
+
+      colIndex++;
+
+    }
+
+  }
+
+}
+
+
+// ========================================
+// Excelファイル読み込み
+// ========================================
+
+function handleFile(e) {
+
+  const file = e.target.files[0];
+
+  if (!file) return;
+
+  const statusInfo =
+    document.getElementById("statusInfo");
+
+  statusInfo.classList.remove("error");
+  statusInfo.textContent = "Excelファイルを読み込み中...";
+
+  const reader = new FileReader();
+
+  reader.onload = function(event) {
+
+    try {
+
+      const data =
+        new Uint8Array(event.target.result);
+
+      const workbook = XLSX.read(data, {
+
+        type: "array",
+        cellDates: true
+
+      });
+
+      const firstSheetName = workbook.SheetNames[0];
+
+      const worksheet =
+        workbook.Sheets[firstSheetName];
+
+      const rawData = XLSX.utils.sheet_to_json(
+        worksheet,
+        {
+          header: 1,
+          raw: false,
+          dateNF: "yyyy-mm-dd",
+          defval: ""
+        }
+      );
+
+      excelData = rawData;
+
+      renderTable(excelData);
+
+    } catch (error) {
+
+      console.error(error);
+
+      statusInfo.classList.add("error");
+
+      statusInfo.textContent =
+        "Excelファイルの読み込みに失敗しました。";
+
+    }
+
+  };
+
+  reader.onerror = function() {
+
+    statusInfo.classList.add("error");
+
+    statusInfo.textContent =
+      "ファイルを読み込めませんでした。";
+
+  };
+
+  reader.readAsArrayBuffer(file);
+
+}
+
+
+// ========================================
+// テーブル描画
+// ========================================
+
+function renderTable(data) {
+
+  const headerTr =
+    document.getElementById("tableHeader");
+
+  const bodyTbody =
+    document.getElementById("tableBody");
+
+  const statusInfo =
+    document.getElementById("statusInfo");
+
+  headerTr.innerHTML = "";
+  bodyTbody.innerHTML = "";
+
+  // グループヘッダー
+  renderGroupHeader();
+
+  // A列～BK列のヘッダー
+  colList.forEach((colName, colIndex) => {
+
+    const th = document.createElement("th");
+
+    th.textContent = colName;
+
+    const group = columnGroups.find(g =>
+      g.start === colIndex
+    );
+
+    if (group) {
+      th.classList.add("group-column");
+    }
+
+    if (isColumnHidden(colIndex)) {
+      th.classList.add("hidden-column");
+    }
+
+    headerTr.appendChild(th);
+
+  });
+
+  if (!data || data.length === 0) {
+
+    statusInfo.textContent =
+      "Excelファイルを選択してください。";
+
+    return;
+  }
+
+  let rowCount = 0;
+
+  const fragment = document.createDocumentFragment();
+
+  data.forEach(row => {
+
+    // 空行スキップ
+    if (
+      !row ||
+      row.length === 0 ||
+      row.every(cell =>
+        cell === null ||
+        cell === undefined ||
+        cell === ""
+      )
+    ) {
+      return;
+    }
+
+    const tr = document.createElement("tr");
+
+    for (
+      let colIndex = 0;
+      colIndex < MAX_COLS;
+      colIndex++
+    ) {
+
+      const td = document.createElement("td");
+
+      let cellValue =
+        row[colIndex] !== undefined &&
+        row[colIndex] !== null
+          ? row[colIndex]
+          : "";
+
+      // A列の日付整形
+      if (colIndex === 0 && cellValue) {
+
+        cellValue = formatDate(cellValue);
+
+      }
+
+      td.textContent = cellValue;
+
+      if (isColumnHidden(colIndex)) {
+
+        td.classList.add("hidden-column");
+
+      }
+
+      tr.appendChild(td);
+
+    }
+
+    fragment.appendChild(tr);
+
+    rowCount++;
+
+  });
+
+  bodyTbody.appendChild(fragment);
+
+  const hiddenCount =
+    colList.filter((_, index) =>
+      isColumnHidden(index)
+    ).length;
+
+  statusInfo.classList.remove("error");
+
+  statusInfo.textContent =
+    `表示中の行数: ${rowCount} 行 ／ ` +
+    `表示列数: ${MAX_COLS - hiddenCount} 列 ／ ` +
+    `グループ数: ${columnGroups.length}`;
+
+}
+
+
+// ========================================
+// 日付整形
+// ========================================
+
+function formatDate(val) {
+
+  // 日付形式でない文字列はそのまま表示
+  if (typeof val === "string") {
+
+    const text = val.trim();
+
+    // yyyy-mm-dd / yyyy/mm/dd
+    const match = text.match(
+      /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/
+    );
+
+    if (!match) return val;
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+
+    const d = new Date(year, month - 1, day);
+
+    if (
+      d.getFullYear() !== year ||
+      d.getMonth() !== month - 1 ||
+      d.getDate() !== day
+    ) {
+      return val;
+    }
+
+    return (
+      `${year}-` +
+      `${String(month).padStart(2, "0")}-` +
+      `${String(day).padStart(2, "0")}`
+    );
+
+  }
+
+  if (val instanceof Date) {
+
+    if (isNaN(val.getTime())) return val;
+
+    const year = val.getFullYear();
+
+    const month =
+      String(val.getMonth() + 1).padStart(2, "0");
+
+    const day =
+      String(val.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+
+  }
+
+  return val;
+
+}
+
+
+// ========================================
+// アプリ起動
+// ========================================
+
+initializeApp();
+
+</script>
+
+</body>
+</html>
