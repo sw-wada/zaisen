@@ -511,6 +511,74 @@
                 <input type="text" id="qrInput" class="qr-input" placeholder="スキャン待ち..." autofocus autocomplete="off" inputmode="none">
             </div>
             <div id="msg" class="message"></div>
+            <!-- 重量入力エリア -->
+<div id="weightInputArea" style="
+    display:none;
+    margin-top:15px;
+    padding:15px;
+    background:#eff6ff;
+    border:2px solid #2563eb;
+    border-radius:8px;
+">
+
+    <div id="pendingLotInfo" style="
+        font-weight:bold;
+        margin-bottom:10px;
+        color:#1e40af;
+    "></div>
+
+    <label for="manualWeight">
+        重量（kg） QR読込または手入力
+    </label>
+
+    <input
+        type="number"
+        id="manualWeight"
+        step="any"
+        min="0.001"
+        placeholder="重量を入力してください"
+        class="qr-input"
+        style="margin-top:8px;"
+    >
+
+    <button
+        type="button"
+        onclick="registerManualWeight()"
+        style="
+            width:100%;
+            margin-top:12px;
+            padding:14px;
+            background:#16a34a;
+            color:white;
+            border:none;
+            border-radius:6px;
+            font-size:1.1rem;
+            font-weight:bold;
+        "
+    >
+        重量を登録
+    </button>
+
+    <button
+        type="button"
+        onclick="cancelPendingLot()"
+        style="
+            width:100%;
+            margin-top:8px;
+            padding:10px;
+            background:#64748b;
+            color:white;
+            border:none;
+            border-radius:6px;
+        "
+    >
+        キャンセル
+    </button>
+
+</div>
+
+
+
         </div>
 
         <div id="listContainer" class="list-container"></div>
